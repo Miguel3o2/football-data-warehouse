@@ -11,7 +11,6 @@ DB = {
     "port": 5432
 }
 
-# ── EXTRACT ──────────────────────────────────────────
 def extract():
     url = "https://api.football-data.org/v4/competitions/PL/matches"
     headers = {"X-Auth-Token": API_KEY}
@@ -22,7 +21,6 @@ def extract():
     print(f"Extracted {len(data['matches'])} matches")
     return data["matches"]
 
-# ── TRANSFORM ────────────────────────────────────────
 def transform(matches):
     teams = {}
     fact_rows = []
@@ -31,7 +29,6 @@ def transform(matches):
         if m["status"] != "FINISHED":
             continue
 
-        # collect teams
         for side in ["homeTeam", "awayTeam"]:
             t = m[side]
             teams[t["id"]] = {
@@ -41,7 +38,6 @@ def transform(matches):
                 "tla":        t["tla"]
             }
 
-        # collect match
         fact_rows.append({
             "match_id":     m["id"],
             "match_date":   m["utcDate"][:10],
@@ -57,12 +53,10 @@ def transform(matches):
     print(f"Transformed {len(teams)} teams and {len(fact_rows)} matches")
     return list(teams.values()), fact_rows
 
-# ── LOAD ─────────────────────────────────────────────
 def load(teams, matches):
     conn = psycopg2.connect(**DB)
     cur = conn.cursor()
 
-    # load teams
     for t in teams:
         cur.execute("""
             INSERT INTO dim_teams (team_id, name, short_name, tla)
@@ -70,7 +64,6 @@ def load(teams, matches):
             ON CONFLICT (team_id) DO NOTHING
         """, (t["team_id"], t["name"], t["short_name"], t["tla"]))
 
-    # load matches
     for m in matches:
         cur.execute("""
             INSERT INTO fact_matches
@@ -87,7 +80,6 @@ def load(teams, matches):
     conn.close()
     print(f"Loaded {len(teams)} teams and {len(matches)} matches into PostgreSQL")
 
-# ── RUN ───────────────────────────────────────────────
 matches = extract()
 teams, fact_rows = transform(matches)
 load(teams, fact_rows)
